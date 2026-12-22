@@ -7,7 +7,7 @@ import { Uuid } from '../src/tag';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const run = <A>(program: Effect.Effect<A, never, Uuid>, layer: Layer.Layer<Uuid>): A =>
-  Effect.runSync(Effect.provide(program, layer));
+  program.pipe(Effect.provide(layer), Effect.runSync);
 
 describe('UuidLive', () => {
   it('Uuid.next mints a well-formed UUID string', () => {

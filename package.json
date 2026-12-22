@@ -8,27 +8,27 @@
     "type": "git",
     "url": "git+https://github.com/Angel-Studios/effect-bun-tooling.git"
   },
-  "packageManager": "bun@1.4.0",
+  "packageManager": "bun@1.4.5",
   "type": "module",
   "workspaces": {
     "packages": [
       "packages/*"
     ],
     "catalog": {
-      "@biomejs/biome": "2.5.4",
-      "@effect/tsgo": "0.36.5",
-      "@types/node": "24.12.4",
-      "@types/bun": "1.4.0",
+      "@biomejs/biome": "2.6.11",
+      "@effect/tsgo": "0.79.0",
+      "@types/node": "26.6.12",
+      "@types/bun": "1.4.5",
       "effect": "4.0.0-rc.110",
-      "typescript": "7.0.2",
-      "@ast-grep/cli": "0.42.2",
-      "mdast-util-from-markdown": "2.0.2",
-      "unist-util-visit": "5.0.0",
+      "typescript": "7.1.2",
+      "@ast-grep/cli": "0.51.4",
+      "mdast-util-from-markdown": "2.1.0",
+      "unist-util-visit": "5.2.0",
       "@types/mdast": "4.0.4"
     }
   },
   "engines": {
-    "bun": ">=1.4.0"
+    "bun": ">=1.4.5"
   },
   "scripts": {
     "check": "biome check --write --no-errors-on-unmatched --error-on-warnings",

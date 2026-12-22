@@ -85,10 +85,11 @@ const makeProcess = (
     isRunning: Ref.get(running),
     kill: () => Ref.set(running, false),
     stdin: Sink.drain,
-    stdout: Stream.unwrap(Effect.as(settle, toByteStream(result.stdout))),
-    stderr: Stream.unwrap(Effect.as(settle, toByteStream(result.stderr))),
-    all: Stream.unwrap(
-      Effect.as(settle, Stream.concat(toByteStream(result.stdout), toByteStream(result.stderr))),
+    stdout: settle.pipe(Effect.as(toByteStream(result.stdout)), Stream.unwrap),
+    stderr: settle.pipe(Effect.as(toByteStream(result.stderr)), Stream.unwrap),
+    all: settle.pipe(
+      Effect.as(Stream.concat(toByteStream(result.stdout), toByteStream(result.stderr))),
+      Stream.unwrap,
     ),
     getInputFd: () => Sink.drain,
     getOutputFd: () => Stream.empty,
@@ -123,9 +124,7 @@ export type ArgvMatcher = {
 };
 
 export type ArgvMatcherSpec =
-  | ReadonlyArray<string>
-  | ((argv: ReadonlyArray<string>) => boolean)
-  | ArgvMatcher;
+  ReadonlyArray<string> | ((argv: ReadonlyArray<string>) => boolean) | ArgvMatcher;
 
 export const argv = {
   exact: (...expected: ReadonlyArray<string>): ArgvMatcher => ({
@@ -236,14 +235,14 @@ const makeHandle = (expectation: ScriptedExpectation, pid: number): ScriptedHand
       ? Effect.void
       : Effect.race(Effect.sleep(expectation.delayMs), Deferred.await(killed));
 
-  const exited = Effect.runPromise(
+  const exited = settle.pipe(
     Effect.andThen(
-      settle,
       Effect.sync(() => {
         exitCodeValue = code;
         return code;
       }),
     ),
+    Effect.runPromise,
   );
 
   return {

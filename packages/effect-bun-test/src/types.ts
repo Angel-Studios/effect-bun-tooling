@@ -82,8 +82,7 @@ export type PropValues<Arbs extends Arbitraries> = {
 };
 
 export type PropOptions<Arbs extends Arbitraries> =
-  | number
-  | (TestOptions & { fastCheck?: FC.Parameters<PropValues<Arbs>> });
+  number | (TestOptions & { fastCheck?: FC.Parameters<PropValues<Arbs>> });
 
 export interface Tester<R> extends Test<R> {
   skip: Test<R>;

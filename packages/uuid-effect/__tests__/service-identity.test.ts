@@ -14,11 +14,10 @@ describe('Uuid context key', () => {
     class Restated extends Context.Service<Restated, { readonly next: Effect.Effect<string> }>()(
       MIGRATION_STABLE_KEY,
     ) {}
-    const viaRestated = Effect.runSync(
-      Effect.provide(
-        Effect.flatMap(Restated, (s) => s.next),
-        UuidLive,
-      ),
+    const viaRestated = Restated.pipe(
+      Effect.flatMap((s) => s.next),
+      Effect.provide(UuidLive),
+      Effect.runSync,
     );
     expect(viaRestated).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
   });
