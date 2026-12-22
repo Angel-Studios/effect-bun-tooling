@@ -5,12 +5,13 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
 import * as PlatformError from 'effect/PlatformError';
+import type * as Command from 'effect/process/ChildProcess';
+import * as ChildProcessSpawner from 'effect/process/ChildProcessSpawner';
+import * as Redacted from 'effect/Redacted';
 import * as Ref from 'effect/Ref';
 import type * as Scope from 'effect/Scope';
 import * as Sink from 'effect/Sink';
 import * as Stream from 'effect/Stream';
-import type * as Command from 'effect/unstable/process/ChildProcess';
-import * as ChildProcessSpawner from 'effect/unstable/process/ChildProcessSpawner';
 
 const encoder = new TextEncoder();
 
@@ -41,9 +42,12 @@ export type TestCommandScript = (
   command: Command.Command,
 ) => TestProcessResult | Effect.Effect<TestProcessResult, PlatformError.PlatformError>;
 
+const argValue = (word: string | Redacted.Redacted<string>): string =>
+  Redacted.isRedacted(word) ? Redacted.value(word) : word;
+
 export const commandArgv = (command: Command.Command): ReadonlyArray<string> =>
   command._tag === 'StandardCommand'
-    ? [command.command, ...command.args]
+    ? [command.command, ...command.args.map(argValue)]
     : [...commandArgv(command.left), ...commandArgv(command.right)];
 
 export const commandLine = (command: Command.Command): string => commandArgv(command).join(' ');
@@ -66,34 +70,37 @@ const resolveScript = (
     return Effect.isEffect(resolved) ? resolved : Effect.succeed(resolved);
   });
 
-// v4 folded `@effect/platform`'s CommandExecutor into core as
-// `effect/unstable/process`: `Process` became `ChildProcessHandle`, built via
-// `makeHandle` rather than by stamping a TypeId onto an object literal. The
-// handle also gained `all`, `getInputFd`, `getOutputFd`, and `unref`, which this
-// double satisfies with inert implementations.
+// v4 folded `@effect/platform`'s CommandExecutor into core as `effect/process`:
+// `Process` became `ChildProcessHandle`, built via `makeHandle` rather than by
+// stamping a TypeId onto an object literal. The handle also carries `exitStatus`,
+// `all`, `getInputFd`, `getOutputFd`, and `unref`, which this double satisfies.
 const makeProcess = (
   result: TestProcessResult,
   running: Ref.Ref<boolean>,
   settle: Effect.Effect<void>,
-): ChildProcessSpawner.ChildProcessHandle =>
-  ChildProcessSpawner.makeHandle({
+): ChildProcessSpawner.ChildProcessHandle => {
+  const exitCode = settle.pipe(
+    Effect.andThen(Ref.set(running, false)),
+    Effect.as(ChildProcessSpawner.ExitCode(result.exitCode ?? 0)),
+  );
+  return ChildProcessSpawner.makeHandle({
     pid: ChildProcessSpawner.ProcessId(result.pid ?? 1),
-    exitCode: settle.pipe(
-      Effect.andThen(Ref.set(running, false)),
-      Effect.as(ChildProcessSpawner.ExitCode(result.exitCode ?? 0)),
-    ),
+    exitCode,
+    exitStatus: Effect.map(exitCode, (code): ChildProcessSpawner.ExitStatus => ({ _tag: 'Exited', code })),
     isRunning: Ref.get(running),
     kill: () => Ref.set(running, false),
     stdin: Sink.drain,
-    stdout: Stream.unwrap(Effect.as(settle, toByteStream(result.stdout))),
-    stderr: Stream.unwrap(Effect.as(settle, toByteStream(result.stderr))),
-    all: Stream.unwrap(
-      Effect.as(settle, Stream.concat(toByteStream(result.stdout), toByteStream(result.stderr))),
+    stdout: settle.pipe(Effect.as(toByteStream(result.stdout)), Stream.unwrap),
+    stderr: settle.pipe(Effect.as(toByteStream(result.stderr)), Stream.unwrap),
+    all: settle.pipe(
+      Effect.as(Stream.concat(toByteStream(result.stdout), toByteStream(result.stderr))),
+      Stream.unwrap,
     ),
     getInputFd: () => Sink.drain,
     getOutputFd: () => Stream.empty,
     unref: Effect.succeed(Effect.void),
   });
+};
 
 const startProcess = (
   result: TestProcessResult,
@@ -123,9 +130,7 @@ export type ArgvMatcher = {
 };
 
 export type ArgvMatcherSpec =
-  | ReadonlyArray<string>
-  | ((argv: ReadonlyArray<string>) => boolean)
-  | ArgvMatcher;
+  ReadonlyArray<string> | ((argv: ReadonlyArray<string>) => boolean) | ArgvMatcher;
 
 export const argv = {
   exact: (...expected: ReadonlyArray<string>): ArgvMatcher => ({
@@ -236,14 +241,14 @@ const makeHandle = (expectation: ScriptedExpectation, pid: number): ScriptedHand
       ? Effect.void
       : Effect.race(Effect.sleep(expectation.delayMs), Deferred.await(killed));
 
-  const exited = Effect.runPromise(
+  const exited = settle.pipe(
     Effect.andThen(
-      settle,
       Effect.sync(() => {
         exitCodeValue = code;
         return code;
       }),
     ),
+    Effect.runPromise,
   );
 
   return {

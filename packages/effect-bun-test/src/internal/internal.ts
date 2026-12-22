@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, test } from 'bun:test';
+import * as Arbitrary from 'effect/Arbitrary';
 import * as Cause from 'effect/Cause';
 import * as Data from 'effect/Data';
 import * as Duration from 'effect/Duration';
@@ -10,9 +11,7 @@ import * as Layer from 'effect/Layer';
 import * as Logger from 'effect/Logger';
 import { isObject } from 'effect/Predicate';
 import * as Schedule from 'effect/Schedule';
-import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
-import * as fc from 'effect/testing/FastCheck';
 import * as TestClock from 'effect/testing/TestClock';
 
 import type * as BunTest from '../types.ts';
@@ -263,44 +262,74 @@ const TestEnv: Layer.Layer<TestServices> = Layer.provideMerge(TestClock.layer(),
 
 export const addEqualityTesters = () => {};
 
-type AnyArbitrary = fc.Arbitrary<unknown>;
+const compileArbitraryInput = (input: BunTest.ArbitraryInput): Arbitrary.Arbitrary<unknown> =>
+  Arbitrary.isArbitrary(input) ? input : Arbitrary.schema(input);
 
-type VariadicAsyncProperty = (...args: Array<unknown>) => fc.IAsyncPropertyWithHooks<Array<unknown>>;
-type VariadicProperty = (...args: Array<unknown>) => fc.IPropertyWithHooks<Array<unknown>>;
-
-const asyncPropertyVariadic = fc.asyncProperty as unknown as VariadicAsyncProperty;
-const propertyVariadic = fc.property as unknown as VariadicProperty;
-
-// v4 removed the standalone `Arbitrary` module; schema-derived arbitraries now
-// come from `Schema.toArbitrary`, which returns a factory taking the FastCheck
-// namespace rather than a ready-made arbitrary.
-const toArbitrary = (arbitrary: Schema.Constraint | AnyArbitrary): AnyArbitrary =>
-  Schema.isSchema(arbitrary)
-    ? (Schema.toArbitrary(arbitrary)(fc) as AnyArbitrary)
-    : (arbitrary as AnyArbitrary);
-
-const toArbitraryList = (arbitraries: ReadonlyArray<Schema.Constraint | AnyArbitrary>): Array<AnyArbitrary> =>
-  arbitraries.map(toArbitrary);
-
-const toArbitraryRecord = (
-  arbitraries: Readonly<Record<string, Schema.Constraint | AnyArbitrary>>,
-): Record<string, AnyArbitrary> => {
-  const result: Record<string, AnyArbitrary> = {};
-  for (const key of Object.keys(arbitraries)) {
-    result[key] = toArbitrary(arbitraries[key]);
+const makeArbitrary = (arbitraries: BunTest.Arbitraries): Arbitrary.Arbitrary<unknown> => {
+  if (Array.isArray(arbitraries)) {
+    return Arbitrary.all(arbitraries.map(compileArbitraryInput));
   }
-  return result;
+  const record: Record<string, Arbitrary.Arbitrary<unknown>> = {};
+  for (const [key, input] of Object.entries(arbitraries)) {
+    record[key] = compileArbitraryInput(input);
+  }
+  return Arbitrary.all(record);
 };
 
-const fastCheckParams = <Ts>(timeout: unknown): fc.Parameters<Ts> =>
-  isObject(timeout) && 'fastCheck' in timeout ? (timeout['fastCheck'] as fc.Parameters<Ts>) : {};
+const checkOptions = (timeout: BunTest.PropOptions | undefined): Arbitrary.CheckOptions | undefined =>
+  typeof timeout === 'object' && timeout !== null ? timeout.arbitrary : undefined;
 
-const toTestOptions = (
-  timeout: number | (BunTest.TestOptions & { fastCheck?: unknown }) | undefined,
-): number | BunTest.TestOptions | undefined => timeout;
+const toTestOptions = (timeout: BunTest.PropOptions | undefined): number | BunTest.TestOptions | undefined =>
+  timeout;
 
-type ArbitraryList = ReadonlyArray<Schema.Constraint | AnyArbitrary>;
-type ArbitraryRecord = Readonly<Record<string, Schema.Constraint | AnyArbitrary>>;
+// Typed failures, thrown assertions, and defects are converted into property
+// failures so `Arbitrary.checkEffect` shrinks them; fiber interruption stays an
+// interruption so test cancellation is never misreported as a counterexample.
+const normalizeProperty = <A, E, R>(
+  property: (value: A) => boolean | Effect.Effect<boolean, E, R>,
+  value: A,
+): Effect.Effect<boolean, E | Cause.Cause<E>, R> =>
+  Effect.suspend(() => {
+    const output = property(value);
+    return Effect.isEffect(output) ? output : Effect.succeed(output);
+  }).pipe(
+    Effect.catchCauseIf(
+      (cause) => !Cause.hasInterrupts(cause),
+      (cause): Effect.Effect<never, Cause.Cause<E>> => Effect.fail(cause),
+    ),
+  );
+
+const runCheck = <A, E>(
+  ctx: TestContextInternal,
+  arbitrary: Arbitrary.Arbitrary<A>,
+  property: (value: A) => boolean | Effect.Effect<boolean, E>,
+  options: Arbitrary.CheckOptions | undefined,
+): Promise<void> =>
+  Arbitrary.checkEffect(arbitrary, (value) => normalizeProperty(property, value), options).pipe(
+    Effect.flatMap((result) => {
+      const failure = Arbitrary.formatCheckFailure(result);
+      return failure === undefined ? Effect.void : Effect.die(new Error(failure));
+    }),
+    runTest(ctx),
+  );
+
+const registerProp = <A, E>(
+  api: BunTest.API,
+  name: string,
+  arbitraries: BunTest.Arbitraries,
+  property: (values: A, ctx: BunTest.TestContext) => boolean | Effect.Effect<boolean, E>,
+  timeout: BunTest.PropOptions | undefined,
+): void => {
+  const arbitrary = makeArbitrary(arbitraries) as Arbitrary.Arbitrary<A>;
+  api(
+    name,
+    () => {
+      const c = makeContext();
+      return runCheck(c, arbitrary, (values) => property(values, c), checkOptions(timeout));
+    },
+    toTestOptions(timeout),
+  );
+};
 
 const makeTester = <R>(
   mapEffect: <A, E>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, never>,
@@ -343,72 +372,47 @@ const makeTester = <R>(
       timeout,
     );
 
-  const prop: BunTest.Tester<R>['prop'] = (name, arbitraries, self, timeout) => {
-    const runProp = self as unknown as BunTest.TestFunction<boolean | undefined, unknown, R, Array<unknown>>;
-
-    if (Array.isArray(arbitraries)) {
-      const arbs = toArbitraryList(arbitraries as ArbitraryList);
-      return it(
-        name,
-        () => {
-          const c = makeContext();
-          return fc.assert(
-            asyncPropertyVariadic(...arbs, (...values: Array<unknown>) => run(c, [values, c], runProp)),
-            fastCheckParams<Array<unknown>>(timeout),
-          );
-        },
-        toTestOptions(timeout),
-      );
-    }
-
-    const arbs = fc.record(toArbitraryRecord(arbitraries as ArbitraryRecord));
-    return it(
+  const prop: BunTest.Tester<R>['prop'] = <const Arbs extends BunTest.Arbitraries, A, E>(
+    name: string,
+    arbitraries: Arbs,
+    self: BunTest.TestFunction<A, E, R, [BunTest.PropValues<Arbs>, BunTest.TestContext]>,
+    timeout?: BunTest.PropOptions,
+  ) =>
+    registerProp<BunTest.PropValues<Arbs>, E>(
+      it,
       name,
-      () => {
-        const c = makeContext();
-        return fc.assert(
-          fc.asyncProperty(arbs, (values) => run(c, [values, c], runProp)),
-          fastCheckParams<[Record<string, unknown>]>(timeout),
-        );
-      },
-      toTestOptions(timeout),
+      arbitraries,
+      (values, ctx) =>
+        Effect.suspend(() => self(values, ctx)).pipe(
+          mapEffect,
+          Effect.map((value) => (value as unknown) !== false),
+        ),
+      timeout,
     );
-  };
 
   return Object.assign(f, { skip, skipIf, runIf, only, each, fails, prop });
 };
 
-export const prop: BunTest.Methods['prop'] = (name, arbitraries, self, timeout) => {
-  const runProp = self as unknown as (properties: unknown, ctx: BunTest.TestContext) => void;
-
-  if (Array.isArray(arbitraries)) {
-    const arbs = toArbitraryList(arbitraries as ArbitraryList);
-    return defaultApi(
+const makeProp =
+  (api: BunTest.API): BunTest.Methods['prop'] =>
+  (name, arbitraries, self, timeout) =>
+    registerProp<Parameters<typeof self>[0], never>(
+      api,
       name,
-      () => {
-        const c = makeContext();
-        return fc.assert(
-          propertyVariadic(...arbs, (...values: Array<unknown>) => runProp(values, c)),
-          fastCheckParams<Array<unknown>>(timeout),
-        );
+      arbitraries,
+      (values, ctx) => {
+        const result: unknown = self(values, ctx);
+        if (result !== undefined && typeof result !== 'boolean') {
+          throw new TypeError(
+            'it.prop callbacks must return boolean or void. Use it.effect.prop for Effect callbacks.',
+          );
+        }
+        return result !== false;
       },
-      toTestOptions(timeout),
+      timeout,
     );
-  }
 
-  const arbs = fc.record(toArbitraryRecord(arbitraries as ArbitraryRecord));
-  return defaultApi(
-    name,
-    () => {
-      const c = makeContext();
-      return fc.assert(
-        fc.property(arbs, (values) => runProp(values, c)),
-        fastCheckParams<[Record<string, unknown>]>(timeout),
-      );
-    },
-    toTestOptions(timeout),
-  );
-};
+export const prop: BunTest.Methods['prop'] = makeProp(defaultApi);
 
 export const layer =
   <R, E, const ExcludeTestServices extends boolean = false>(
@@ -519,7 +523,7 @@ export const makeMethods = (it: BunTest.API): BunTest.Methods =>
     scopedLive: makeTester<Scope.Scope>(Effect.scoped, it),
     flakyTest,
     layer,
-    prop,
+    prop: makeProp(it),
   }) as unknown as BunTest.Methods;
 
 export const {

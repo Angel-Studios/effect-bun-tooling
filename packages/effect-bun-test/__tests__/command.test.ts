@@ -1,5 +1,5 @@
-import { Effect, Exit, Layer } from 'effect';
-import { ChildProcess, ChildProcessSpawner } from 'effect/unstable/process';
+import { Effect, Exit, Layer, Redacted } from 'effect';
+import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 import {
   argv,
   commandArgv,
@@ -29,6 +29,11 @@ describe('commandArgv / commandLine', () => {
 
   it('a command with no arguments is just the executable', () => {
     expect(cmd('ls').pipe(commandArgv)).toEqual(['ls']);
+  });
+
+  it('unwraps Redacted arguments into their plain string values', () => {
+    const command = ChildProcess.make('curl', ['-H', Redacted.make('Bearer secret')]);
+    expect(command.pipe(commandArgv)).toEqual(['curl', '-H', 'Bearer secret']);
   });
 });
 
@@ -90,6 +95,15 @@ describe('TestCommandExecutor', () => {
       const code: number = yield* s.exitCode(cmd('x'));
       expect(code).toBe(0);
     }).pipe(Effect.provide(TestCommandExecutor(() => ({})))),
+  );
+
+  it.scoped('exposes exitStatus matching exitCode on the spawned handle', () =>
+    Effect.gen(function* () {
+      const s = yield* spawner;
+      const handle = yield* s.spawn(cmd('x'));
+      const status = yield* handle.exitStatus;
+      expect(status).toEqual({ _tag: 'Exited', code: ChildProcessSpawner.ExitCode(4) });
+    }).pipe(Effect.provide(TestCommandExecutor(() => ({ exitCode: 4 })))),
   );
 });
 

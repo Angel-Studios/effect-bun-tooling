@@ -39,7 +39,7 @@ describe('expectTag', () => {
 
 describe('expectFailureTag', () => {
   it('narrows the typed failure of a failing Exit', () => {
-    const exit = Effect.runSyncExit(Effect.fail(new FooError({ foo: 'boom' })));
+    const exit = new FooError({ foo: 'boom' }).pipe(Effect.fail, Effect.runSyncExit);
     const err = expectFailureTag(exit, 'FooError');
     expect(err.foo).toBe('boom');
   });
@@ -55,7 +55,7 @@ describe('expectFailureTag', () => {
   });
 
   it('throws on a tag mismatch inside the failing Exit', () => {
-    const exit: Exit.Exit<number, MyError> = Effect.runSyncExit(Effect.fail(new BarError({ bar: 1 })));
+    const exit: Exit.Exit<number, MyError> = new BarError({ bar: 1 }).pipe(Effect.fail, Effect.runSyncExit);
     expect(() => expectFailureTag(exit, 'FooError')).toThrow(/expected a value tagged "FooError"/);
   });
 });

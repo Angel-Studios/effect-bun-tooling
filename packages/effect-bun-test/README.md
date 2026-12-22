@@ -17,14 +17,15 @@ Two things it buys you:
 
 This package is **vendored**, not depended on. It is adapted from
 [Effect-TS/effect PR #6236](https://github.com/Effect-TS/effect/pull/6236) (`@effect/bun-test`,
-head `3f8d6e8af20aff446b1b24c153b9ddaa165b89a6`), and pinned against `effect@4.0.0-rc.109` and bun
-`1.3.14`.
+head `3f8d6e8af20aff446b1b24c153b9ddaa165b89a6`), updated for `effect@4.2.1` (`>=4.2.0 <5`) and bun
+`1.5.0`.
 
-`fast-check` is **not** a declared dependency here: the property-based registrars reach it through
-`effect/testing/FastCheck`, and `effect@4.x` depends on `fast-check@^4.9.0` itself. Declaring a
-second copy here would risk two fast-checks in one tree. (Under Effect v3 this module was
-`effect/FastCheck` and the pinned line was fast-check **v3**; v4 moved the re-export under
-`effect/testing` and moved onto fast-check v4.)
+`fast-check` is **not** used: `effect@4.2.0+` removed `effect/testing/FastCheck` and
+`Schema.toArbitrary` in favor of Effect's native `effect/Arbitrary` module. Property-based
+registrars (`it.prop`, `it.effect.prop`, `it.scoped.prop`, `it.live.prop`, `it.scopedLive.prop`)
+derive generators via `Arbitrary.schema`, compose tuples/records via `Arbitrary.all`, run and
+shrink via `Arbitrary.checkEffect`, and accept `{ arbitrary?: Arbitrary.CheckOptions }` in
+`PropOptions`.
 
 The upstream-partnership posture applies: divergences and fixes are reported upstream on the PR,
 and if upstream merges we re-evaluate switching to the published package. Everything we changed is
@@ -88,8 +89,8 @@ nothing pulls in a subsystem you are not using.
 | `it.live(name, fn, opts?)` | Runs on the **real** clock and real services. Use only when real time is the point. |
 | `it.scopedLive(name, fn, opts?)` | `it.live` + a `Scope`. |
 | `it.effect.each(cases)(name, fn, opts?)` | Table-driven. Also `.skip`, `.only`, `.skipIf(c)`, `.runIf(c)`, `.fails`. |
-| `it.effect.prop(name, arbs, fn, opts?)` | Property-based via fast-check; accepts Effect `Schema`s or raw `Arbitrary`s. |
-| `it.prop(name, arbs, fn, opts?)` | Property-based, non-Effect. |
+| `it.effect.prop(name, arbs, fn, opts?)` | Property-based via native `effect/Arbitrary`; accepts Effect `Schema`s or `Arbitrary.Arbitrary`s, with `{ arbitrary?: Arbitrary.CheckOptions }`. |
+| `it.prop(name, arbs, fn, opts?)` | Property-based, synchronous (`boolean | void`; rejects Effect callbacks at compile time and runtime). |
 | `it.layer(L, opts?)(name?, f)` | Nested shared layer inside a `layer()` block. |
 | `layer(L, opts?)(name?, f)` | Top-level shared layer — **builds once per block**. |
 | `flakyTest(effect, timeout?)` | Retries an effect until it succeeds or the timeout elapses. |
@@ -233,8 +234,8 @@ lifecycle; `fixtureDirAtBase(prefix)` returns a single directory.
 ### Scripted subprocesses — `@packages/effect-bun-test/command`
 
 Three surfaces over one matching engine. **Pick by what the subject already speaks.** Under Effect
-v4 these need no extra dependency: the subprocess API lives in core as
-`effect/unstable/process`, so `@effect/platform` is no longer involved.
+v4.2+ these need no extra dependency: the subprocess API lives in core as
+`effect/process`, so `@effect/platform` is no longer involved.
 
 | Surface | Use when | Verifies? |
 |---|---|---|
@@ -383,9 +384,9 @@ structural changes, as opposed to the mechanical renames:
 |---|---|---|
 | `TestContext.TestContext` layer | `TestClock.layer()` + `Logger.layer([])` | v4 removed both `TestContext` and `TestServices`. The harness composes its test environment from the parts, and re-exports the requirement as `TestServices` so the public type surface is unchanged. |
 | `Layer.toRuntimeWithMemoMap` → `Runtime<R>` | `Layer.buildWithMemoMap` → `Context<R>` | `Runtime<R>` no longer exists. `layer()` builds a `Context` once and provides it per test with `Effect.provideContext`. |
-| `CommandExecutor.Process` / `makeExecutor` | `ChildProcessSpawner.ChildProcessHandle` / `make` | `@effect/platform` folded into core as `effect/unstable/process`. The handle gained `all`, `getInputFd`, `getOutputFd` and `unref`, which the fakes satisfy inertly. |
+| `CommandExecutor.Process` / `makeExecutor` | `ChildProcessSpawner.ChildProcessHandle` / `make` | `@effect/platform` folded into core and graduated to `effect/process`. The handle carries `exitStatus`, `all`, `getInputFd`, `getOutputFd`, and `unref`, and `StandardCommand.args` accepts `CommandLine.Word` (`string \| Redacted<string>`). |
 | `Schedule.recurs(n) ∘ elapsed ∘ whileOutput(≤ t)` | `Schedule.recurs(n)` + `Schedule.upTo({ duration: t })` | `Schedule` lost `compose`, `elapsed` and `whileOutput`; `upTo` expresses the same bound directly. |
-| `Arbitrary.make(schema)` | `Schema.toArbitrary(schema)(fc)` | The standalone `Arbitrary` module is gone; derivation now returns a factory over the FastCheck namespace. |
+| `Arbitrary.make(schema)` + `fast-check` | `Arbitrary.schema` / `Arbitrary.all` / `Arbitrary.checkEffect` | Effect 4.2 removed `effect/testing/FastCheck` and `Schema.toArbitrary` in favor of native `effect/Arbitrary`, matching `@effect/vitest@4.2.1` (`PropOptions.arbitrary?: Arbitrary.CheckOptions`). |
 | `Logger.replace(defaultLogger, l)` | swap over `References.CurrentLoggers` | `Logger.layer([l])` would install *only* `l`, silently dropping the ambient `tracerLogger`; `log-capture` does the one-for-one swap explicitly to preserve v3 behaviour. |
 | `logLevel.label` (`'WARN'`, `'OFF'`) | `logLevelLabel(logLevel)` | v4 models a level as a bare string union member (`'Warn'`, `'None'`) rather than an object carrying a `label`. Every level differs in case and the off sentinel differs in spelling, so a caller that kept `level === 'WARN'` would not fail — it would match nothing and quietly assert nothing. `CapturedLog.level` therefore stays on the v3 labels, and `logLevelLabel` is exported so a caller building its own `Logger.make` sink can label a raw v4 level the same way. |
 
@@ -411,7 +412,7 @@ forget — they conflict with nothing.
 | `Arbitraries`, `PropValues`, `PropOptions` are `type` | Union, mapped and conditional types **cannot** be interfaces. Not a divergence by choice either. |
 | All 35 explicit `any` removed (index 3 / internal 30 / utils 2); 2 `@ts-ignore` and 1 dead `eslint-disable` removed | `noExplicitAny` is a biome **error** here and suppression directives are banned. The public type inference is preserved; see the per-site notes below. |
 | Docgen `@since` tags and `docgen.json` / `tsconfig.{build,src,test}.json` dropped | We do not run upstream's docgen pipeline. |
-| `fast-check` is not a declared dependency | Reached through `effect/testing/FastCheck`; `effect` already depends on it, and a second declaration risks two copies in one tree. |
+| `fast-check` is not a dependency | Effect 4.2 removed `fast-check` in favor of native `effect/Arbitrary`, so zero third-party property-testing engine is needed. |
 | Test layout `test/` → `__tests__/` | Repo convention. |
 | `bunfig.toml` preloads `../../scripts/test-timezone.ts` | Pins `TZ=UTC` so a date-rendering assertion cannot pass or fail on the host's zone. |
 

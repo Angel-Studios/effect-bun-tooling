@@ -13,11 +13,11 @@ jobs:
   dod:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.0
+          bun-version: 1.5.0
 
       - run: bun install --frozen-lockfile
 
@@ -47,11 +47,11 @@ jobs:
   pack:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.0
+          bun-version: 1.5.0
 
       - run: bun install --frozen-lockfile
 
@@ -61,7 +61,7 @@ jobs:
       - name: prove a consumer installs the packed tarballs with nothing else declared, and inspect the archives
         run: bun run test:e2e
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tarballs
           path: dist-tarballs/*.tgz

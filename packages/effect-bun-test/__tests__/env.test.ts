@@ -62,8 +62,8 @@ const configErrorMessage = (exit: Exit.Exit<unknown, unknown>): string => {
 describe('testConfigLayer', () => {
   it.effect('code reading Effect Config sees the mapped values', () =>
     Effect.gen(function* () {
-      const host = yield* Config.string('HOST');
-      const port = yield* Config.int('PORT');
+      const host = yield* Config.String('HOST');
+      const port = yield* Config.Int('PORT');
       expect(host).toBe('example.test');
       expect(port).toBe(8080);
     }).pipe(Effect.provide(testConfigLayer({ HOST: 'example.test', PORT: '8080' }))),
@@ -71,7 +71,7 @@ describe('testConfigLayer', () => {
 
   it.effect('a key absent from the map is genuinely absent, not empty', () =>
     Effect.gen(function* () {
-      const exit = yield* Effect.exit(Config.string('NOT_IN_THE_MAP'));
+      const exit = yield* Effect.exit(Config.String('NOT_IN_THE_MAP'));
       const message = configErrorMessage(exit);
 
       expect(message).toContain('NOT_IN_THE_MAP');
@@ -85,7 +85,7 @@ describe('testConfigLayer', () => {
       using _env = scopedEnv({ [key]: 'present-in-real-env' });
       expect(process.env[key]).toBe('present-in-real-env');
 
-      const exit = yield* Effect.exit(Config.string(key)).pipe(
+      const exit = yield* Effect.exit(Config.String(key)).pipe(
         Effect.provide(testConfigLayer({ UNRELATED: 'x' })),
       );
       const message = configErrorMessage(exit);
@@ -97,7 +97,7 @@ describe('testConfigLayer', () => {
   it.effect('mutates nothing: process.env is untouched by a provided config', () =>
     Effect.gen(function* () {
       const key = freshKey('CONFIG_NO_MUTATION');
-      const value = yield* Config.string(key).pipe(Effect.provide(testConfigLayer({ [key]: 'in-map' })));
+      const value = yield* Config.String(key).pipe(Effect.provide(testConfigLayer({ [key]: 'in-map' })));
       expect(value).toBe('in-map');
 
       expect(key in process.env).toBe(false);
@@ -109,7 +109,7 @@ describe('testConfigLayer', () => {
   // ordinary environment-variable naming.
   it.effect('nested paths join with "_", the environment-variable convention', () =>
     Effect.gen(function* () {
-      const nested = Config.nested(Config.string('HOST'), 'DB');
+      const nested = Config.nested(Config.String('HOST'), 'DB');
 
       const underscored = yield* nested.pipe(Effect.provide(testConfigLayer({ DB_HOST: 'db.example.test' })));
       expect(underscored).toBe('db.example.test');

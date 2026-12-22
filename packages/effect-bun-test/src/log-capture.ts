@@ -100,16 +100,15 @@ const withMinimumLogLevel = (base: Layer.Layer<never>, level: MinimumLogLevel): 
     : // v4 replaced `Logger.minimumLogLevel` with the `MinimumLogLevel` reference.
       Layer.merge(base, Layer.succeed(References.MinimumLogLevel, level));
 
-const replaceDefaultLogger = (logger: Logger.Logger<unknown, void>): Layer.Layer<never> =>
-  Layer.effect(
-    References.CurrentLoggers,
-    Effect.map(References.CurrentLoggers, (ambient) => {
-      const next = new Set(ambient);
-      next.delete(Logger.defaultLogger);
-      next.add(logger);
-      return next;
-    }),
-  );
+const replaceDefaultLogger = (logger: Logger.Logger<unknown, void>): Layer.Layer<never> => {
+  const nextLoggers = Effect.map(References.CurrentLoggers, (ambient) => {
+    const next = new Set(ambient);
+    next.delete(Logger.defaultLogger);
+    next.add(logger);
+    return next;
+  });
+  return Layer.effect(References.CurrentLoggers, nextLoggers);
+};
 
 export const makeLogCapture = (options: LogCaptureOptions = {}): LogCapture => {
   const entries: CapturedLog[] = [];

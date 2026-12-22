@@ -85,14 +85,14 @@ const TYPECHECK_SOURCE = [
  *  `effect`) has a pure-JS fallback. */
 const INSTALL = ['bun', 'install', '--no-summary', '--ignore-scripts'] as const;
 
-/** The `@types/node` a consumer that lib-checks `bun-types@1.4.2` must have; see `consumerDir`. */
-const CONSUMER_NODE_TYPES = '25.7.0';
+/** The `@types/node` a consumer that lib-checks `bun-types@1.5.0` must have; see `consumerDir`. */
+const CONSUMER_NODE_TYPES = '26.6.12';
 
 /** TypeScript's own entry, run under bun. The `tsc` bin carries a `#!/usr/bin/env node` shebang,
  *  and nothing here may spawn node. */
 const TSC_ENTRY = join(repoRoot, 'node_modules', 'typescript', 'lib', 'tsc.js');
 
-type Run = { readonly exitCode: number; readonly output: string };
+type Run = { readonly exitCode: number | null; readonly output: string };
 
 const run = (cmd: readonly string[], cwd: string): Run => {
   const result = Bun.spawnSync({ cmd: [...cmd], cwd, stdout: 'pipe', stderr: 'pipe' });
@@ -352,7 +352,8 @@ describe('a consumer whose own effect conflicts gets a warning, never a second c
   it(
     'surfaces the conflict at install time rather than passing it over in silence',
     () => {
-      installed = run(INSTALL, conflictDir);
+      // Bun 1.5.0 moved `warn: incorrect peer dependency` behind `--verbose`.
+      installed = run([...INSTALL, '--verbose'], conflictDir);
       expect(installed.output.toLowerCase()).toContain('peer');
     },
     INSTALL_TIMEOUT_MS,

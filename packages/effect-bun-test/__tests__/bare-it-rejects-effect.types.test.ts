@@ -1,4 +1,4 @@
-import { Effect } from 'effect';
+import { Effect, Schema } from 'effect';
 import { describe, expect, it } from '../src/index.ts';
 
 describe('the bare it callable rejects an Effect at compile time', () => {
@@ -19,4 +19,20 @@ describe('the bare it callable rejects an Effect at compile time', () => {
       yield* Effect.void;
       expect(1).toBe(2);
     }));
+
+  // Synchronous `it.prop` must likewise reject an Effect-returning callback at compile time.
+  // Wrapped in a non-invoked thunk because `it.prop` also throws a TypeError at runtime when
+  // given an Effect (covered by `__tests__/prop.test.ts`).
+  it('refuses an Effect body in sync it.prop at compile time', () => {
+    const _check = (): void => {
+      it.prop(
+        'refuses an Effect body in sync it.prop',
+        [Schema.String],
+        ([_s]) =>
+          // @ts-expect-error synchronous it.prop accepts only boolean | void; use it.effect.prop for Effects
+          Effect.void,
+      );
+    };
+    expect(typeof _check).toBe('function');
+  });
 });
