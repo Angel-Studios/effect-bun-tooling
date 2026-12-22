@@ -1,10 +1,10 @@
 import type * as bt from 'bun:test';
+import type * as Arbitrary from 'effect/Arbitrary';
 import type * as Duration from 'effect/Duration';
 import type * as Effect from 'effect/Effect';
 import type * as Layer from 'effect/Layer';
 import type * as Schema from 'effect/Schema';
 import type * as Scope from 'effect/Scope';
-import type * as FC from 'effect/testing/FastCheck';
 import type * as TestClock from 'effect/testing/TestClock';
 
 /**
@@ -73,16 +73,19 @@ export type Test<R> = <A, E>(
   timeout?: number | TestOptions,
 ) => void;
 
-export type Arbitraries =
-  | Array<Schema.Constraint | FC.Arbitrary<unknown>>
-  | { [K in string]: Schema.Constraint | FC.Arbitrary<unknown> };
+export type ArbitraryInput = Schema.Constraint | Arbitrary.Arbitrary<unknown>;
+
+export type Arbitraries = ReadonlyArray<ArbitraryInput> | { readonly [K in string]: ArbitraryInput };
+
+export type ArbitraryValue<A> =
+  A extends Arbitrary.Arbitrary<infer T> ? T : A extends Schema.Constraint ? Schema.Schema.Type<A> : never;
 
 export type PropValues<Arbs extends Arbitraries> = {
-  [K in keyof Arbs]: Arbs[K] extends FC.Arbitrary<infer T> ? T : Schema.Schema.Type<Arbs[K]>;
+  -readonly [K in keyof Arbs]: ArbitraryValue<Arbs[K]>;
 };
 
-export type PropOptions<Arbs extends Arbitraries> =
-  number | (TestOptions & { fastCheck?: FC.Parameters<PropValues<Arbs>> });
+export type PropOptions =
+  number | (TestOptions & { readonly arbitrary?: Arbitrary.CheckOptions | undefined });
 
 export interface Tester<R> extends Test<R> {
   skip: Test<R>;
@@ -98,7 +101,7 @@ export interface Tester<R> extends Test<R> {
     name: string,
     arbitraries: Arbs,
     self: TestFunction<A, E, R, [PropValues<Arbs>, TestContext]>,
-    timeout?: PropOptions<Arbs>,
+    timeout?: PropOptions,
   ) => void;
 }
 
@@ -119,12 +122,17 @@ export interface MethodsNonLive<R = never, ExcludeTestServices extends boolean =
     (name: string, f: (it: MethodsNonLive<R | R2, ExcludeTestServices>) => void): void;
   };
 
+  // biome-ignore-start lint/suspicious/noConfusingVoidType: `boolean | void` allows both
+  // assertion-only callbacks (`void`) and boolean-returning predicates (`boolean`), while
+  // rejecting an `Effect` return at compile time for the same union reason as
+  // `TestCollectorCallable` above.
   readonly prop: <const Arbs extends Arbitraries>(
     name: string,
     arbitraries: Arbs,
-    self: (properties: PropValues<Arbs>, ctx: TestContext) => void,
-    timeout?: PropOptions<Arbs>,
+    self: (properties: PropValues<Arbs>, ctx: TestContext) => boolean | void,
+    timeout?: PropOptions,
   ) => void;
+  // biome-ignore-end lint/suspicious/noConfusingVoidType: see above
 }
 
 export interface Methods<R = never> extends MethodsNonLive<R> {

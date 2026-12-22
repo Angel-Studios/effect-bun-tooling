@@ -32,7 +32,7 @@ Ships built JavaScript with declarations beside it: `exports` points at `./dist/
 `node16`, or `nodenext`). Pair `moduleResolution: "bundler"` with `module: "preserve"`;
 `module: "bundler"` is not a valid `tsc` value.
 
-**Nothing to declare.** `effect` is a **peer** dependency at the open range `>=4.0.0-rc.109 <5`,
+**Nothing to declare.** `effect` is a **peer** dependency at the open range `>=4.2.0 <5`,
 and bun auto-installs a missing peer, so a consumer names it nowhere. The peer declaration is what
 keeps `Uuid` a single service key: were `effect` an ordinary dependency, a consumer whose own copy
 fell outside that range would silently receive a second one nested under this package.

@@ -304,7 +304,6 @@ serial, 0 pass / 55 fail with `--parallel` wired.
   distinguishable on purpose.
 - Never import `@testing-library/svelte/vitest` — that subpath does `import { beforeEach }
   from 'vitest'`.
-- **`@happy-dom/global-registrator`** is pinned to the same `20.9.0` as the `happy-dom` the
-  consumer UIs carry. A hand-rolled list of globals does **not** work: happy-dom internals
+- **`@happy-dom/global-registrator`** is pinned to the same `21.0.4` as `happy-dom`. A hand-rolled list of globals does **not** work: happy-dom internals
   reach `this.window.<Ctor>` for non-DOM constructors like `SyntaxError`, so the first
   `querySelector` throws `undefined is not a constructor`.

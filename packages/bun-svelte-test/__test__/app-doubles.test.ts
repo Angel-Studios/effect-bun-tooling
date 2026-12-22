@@ -100,7 +100,7 @@ describe('$app/navigation captures calls', () => {
       Effect.gen(function* () {
         goto.mockImplementation(rejectingGoto);
 
-        expect(goto('/x')).rejects.toThrow('per-test override');
+        yield* Effect.promise(() => expect(goto('/x')).rejects.toThrow('per-test override'));
 
         resetNavigation();
 
@@ -137,7 +137,7 @@ describe('the $app/navigation doubles of SvelteKit 3', () => {
       Effect.gen(function* () {
         refreshAll.mockImplementation(rejectingRefreshAll);
 
-        expect(refreshAll()).rejects.toThrow('per-test override');
+        yield* Effect.promise(() => expect(refreshAll()).rejects.toThrow('per-test override'));
 
         resetNavigation();
 

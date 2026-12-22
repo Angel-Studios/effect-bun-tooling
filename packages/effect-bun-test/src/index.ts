@@ -10,6 +10,8 @@ export type { Mock } from 'bun:test';
 export type {
   API,
   Arbitraries,
+  ArbitraryInput,
+  ArbitraryValue,
   Methods,
   MethodsNonLive,
   PropOptions,

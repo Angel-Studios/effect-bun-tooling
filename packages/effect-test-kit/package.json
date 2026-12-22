@@ -22,7 +22,7 @@
     "LICENSE"
   ],
   "engines": {
-    "bun": ">=1.4.5"
+    "bun": ">=1.5.0"
   },
   "scripts": {
     "tsc": "tsc --noEmit",
@@ -32,7 +32,7 @@
     "test:unit:once": "bun test"
   },
   "peerDependencies": {
-    "effect": ">=4.0.0-rc.109 <5"
+    "effect": ">=4.2.0 <5"
   },
   "devDependencies": {
     "@types/bun": "catalog:",

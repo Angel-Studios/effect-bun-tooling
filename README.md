@@ -46,16 +46,17 @@ installs them unprompted.
 them: **bun auto-installs a missing peer**. Verified — a consumer naming only the harness, with no
 `effect` of its own, ends up with `effect` installed at the top level.
 
-The ranges are open — `effect` at `>=4.0.0-rc.109 <5`, `svelte` at `^5.56.8` — never an exact pin.
-The exact pin `4.0.0-rc.109` is what made the earlier peer declaration painful: it admitted one
-release and forced every consumer onto it. An open range lets a consumer already on a later v4 RC,
-or on v4 stable once it ships, dedupe onto the copy they have.
+The ranges are open — `effect` at `>=4.2.0 <5`, `svelte` at `^5.56.8`, `@types/bun` at `^1.5.0` — never an exact pin.
+An exact pin admits one release and forces every consumer onto it. An open range lets a consumer already
+on any compatible Effect v4.2+ GA release dedupe onto the copy they have.
 
-These packages require Effect **v4**; they do not resolve against `3.x`. A consumer still on v3
-stays on the `v0.2.1` tarballs, which keep working because they are pinned by URL.
+These packages require Effect **v4.2+** GA (`>=4.2.0 <5`, using top-level `effect/process` and native
+`effect/Arbitrary`); they do not resolve against `3.x` or pre-4.2 RCs. Consumers still on Effect v3 stay
+on `v0.2.1` tarballs; consumers on `4.0.0-rc.*` stay on `v0.4.3` / `v0.5.0`, which keep working because
+they are pinned by URL.
 
 `@effect/platform` is not a dependency at all. v4 folded it into core: `Command` and
-`CommandExecutor` became `effect/unstable/process`, and `@effect/platform/Error` became
+`CommandExecutor` graduated to `effect/process`, and `@effect/platform/Error` became
 `effect/PlatformError`. There is no v4 release of `@effect/platform`, and none is needed.
 
 ### Why `effect`, `svelte` and `@types/bun` are peers
@@ -79,7 +80,7 @@ would silently receive a nested svelte 5 and compile against one copy while moun
 
 `@types/bun` declares the global `Bun` namespace and the `bun:test` module. A consumer's own copy
 and a nested second copy both load into one TypeScript program, so the consumer's `@types/bun`
-must be the one these packages resolve. As a plain dependency, a range such as `^1.4.0` resolves
+must be the one these packages resolve. As a plain dependency, a range such as `^1.5.0` resolves
 once and then stays where the lockfile left it, so a consumer that later moves its own `@types/bun`
 gets two copies. As a peer, the consumer's version is the only one.
 
