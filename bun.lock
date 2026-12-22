@@ -20,7 +20,7 @@
     },
     "packages/bun-svelte-test": {
       "name": "@packages/bun-svelte-test",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "dependencies": {
         "@happy-dom/global-registrator": "21.0.4",
         "happy-dom": "21.0.4",
@@ -41,7 +41,7 @@
     },
     "packages/effect-bun-test": {
       "name": "@packages/effect-bun-test",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "devDependencies": {
         "@types/bun": "catalog:",
         "effect": "catalog:",
@@ -54,7 +54,7 @@
     },
     "packages/effect-test-kit": {
       "name": "@packages/effect-test-kit",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "devDependencies": {
         "@types/bun": "catalog:",
         "effect": "catalog:",
@@ -66,7 +66,7 @@
     },
     "packages/uuid-effect": {
       "name": "@packages/uuid-effect",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "devDependencies": {
         "@types/bun": "catalog:",
         "effect": "catalog:",
